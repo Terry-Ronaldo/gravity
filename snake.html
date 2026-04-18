@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+<head>
+    <meta charset="UTF-8">
+    <title>贪吃蛇网页版</title>
+    <style>
+        html, body { height: 100%; margin: 0; padding: 0; }
+        body { background: #222; overflow: hidden; }
+        #container { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; }
+        canvas { background: #fff; border: 2px solid #333; display: block; }
+        #score, #record, #nickname, #start, #clear { color: #fff; font-size: 24px; margin: 10px; }
+        #nickname, #start, #clear { font-size: 20px; }
+        #nickname { color: #222; background: #fff; border-radius: 4px; border: none; padding: 4px 8px; }
+        #start, #clear { background: #4caf50; border: none; border-radius: 4px; padding: 4px 16px; cursor: pointer; margin-left: 8px; }
+        #clear { background: #f44336; }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="record"></div>
+        <div>
+            <button id="single">单人模式</button>
+            <button id="double">双人模式</button>
+            <button id="clear">清空分数</button>
+        </div>
+        <div id="namebox" style="display:none;">
+            <input id="nickname1" placeholder="玩家1昵称" maxlength="16" />
+            <input id="nickname2" placeholder="玩家2昵称(双人)" maxlength="16" style="display:none;" />
+            <button id="start">开始</button>
+        </div>
+        <div id="score" style="display:none;">分数: 0</div>
+        <canvas id="game" style="display:none;"></canvas>
+    </div>
+    <script>
+    // 分数记录本地存储
+    function getRecords() {
+        return JSON.parse(localStorage.getItem('snake_records')||'[]');
+    }
+    function saveRecord(name, score) {
+        let recs = getRecords();
+        recs.push({name, score});
+        localStorage.setItem('snake_records', JSON.stringify(recs));
+    }
+    function clearRecords() {
+        localStorage.removeItem('snake_records');
+        showRecords();
+    }
+    function showRecords() {
+        let recs = getRecords();
+        recs.sort((a,b)=>b.score-a.score);
+        let html = '<b>历史分数：</b><br>';
+        for(let i=0;i<Math.min(5,recs.length);i++) {
+            html += `${recs[i].name}: ${recs[i].score}<br>`;
+        }
+        document.getElementById('record').innerHTML = html;
+    }
+    showRecords();
+
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    let box, w, h, timer, mode = '', nickname1 = '', nickname2 = '';
+    let snake, dir, score, redBeans, blueBeans;
+    let snake1, dir1, score1, snake2, dir2, score2, beans;
+    function resizeCanvas() {
+        w = Math.floor(window.innerWidth/20);
+        h = Math.floor((window.innerHeight-180)/20);
+        canvas.width = w*20;
+        canvas.height = h*20;
+        box = 20;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    document.getElementById('single').onclick = function() {
+        mode = 'single';
+        document.getElementById('namebox').style.display = '';
+        document.getElementById('nickname1').placeholder = '请输入昵称';
+        document.getElementById('nickname2').style.display = 'none';
+    };
+    document.getElementById('double').onclick = function() {
+        mode = 'double';
+        document.getElementById('namebox').style.display = '';
+        document.getElementById('nickname1').placeholder = '玩家1昵称';
+        document.getElementById('nickname2').style.display = '';
+    };
+    document.getElementById('clear').onclick = clearRecords;
+
+    document.getElementById('start').onclick = function() {
+        nickname1 = document.getElementById('nickname1').value.trim()||'玩家1';
+        nickname2 = document.getElementById('nickname2').value.trim()||'玩家2';
+        document.getElementById('namebox').style.display = 'none';
+        document.getElementById('score').style.display = '';
+        canvas.style.display = '';
+        if(timer) clearInterval(timer);
+        if(mode==='single') startSingle();
+        else startDouble();
+    };
+
+    function startSingle() {
+        snake = [
+            {x: Math.floor(w/4), y: Math.floor(h/2)},
+            {x: Math.floor(w/4)-1, y: Math.floor(h/2)},
+            {x: Math.floor(w/4)-2, y: Math.floor(h/2)}
+        ];
+        dir = 'RIGHT';
+        score = 0;
+        redBeans = [];
+        while(redBeans.length<3) {
+            let pos = {x:rand(1,w-2), y:rand(1,h-2)};
+            if(!onSnake(pos) && !onBean(pos,redBeans)) redBeans.push(pos);
+        }
+        // 2个蓝豆上下动，2个蓝豆左右动
+        blueBeans = [];
+        for(let i=0;i<2;i++){
+            let pos;
+            do{
+                pos = {x:rand(1,w-2), y:rand(1,h-2)};
+            }while(onSnake(pos)||onBean(pos,redBeans)||onBean(pos,blueBeans));
+            blueBeans.push({x:pos.x,y:pos.y,dir:1,axis:'y'});
+        }
+        for(let i=0;i<2;i++){
+            let pos;
+            do{
+                pos = {x:rand(1,w-2), y:rand(1,h-2)};
+            }while(onSnake(pos)||onBean(pos,redBeans)||onBean(pos,blueBeans));
+            blueBeans.push({x:pos.x,y:pos.y,dir:1,axis:'x'});
+        }
+        drawSingle();
+        timer = setInterval(updateSingle, 100);
+    }
+    function onSnake(pos) {
+        return snake.some(s=>s.x===pos.x&&s.y===pos.y);
+    }
+    function onBean(pos, arr) {
+        return arr.some(b=>b.x===pos.x&&b.y===pos.y);
+    }
+    function drawSingle() {
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.fillStyle = '#f44336';
+        for(let b of redBeans) ctx.fillRect(b.x*box, b.y*box, box-2, box-2);
+        ctx.fillStyle = '#2196f3';
+        for(let b of blueBeans) ctx.fillRect(b.x*box, b.y*box, box-2, box-2);
+        ctx.fillStyle = '#4caf50';
+        for(let s of snake) ctx.fillRect(s.x*box, s.y*box, box-2, box-2);
+        document.getElementById('score').innerText = '分数: ' + score + '  (ESC退出 红豆加分 蓝豆会动)';
+    }
+    function updateSingle() {
+        let head = {x: snake[0].x, y: snake[0].y};
+        if(dir==='UP') head.y--;
+        if(dir==='DOWN') head.y++;
+        if(dir==='LEFT') head.x--;
+        if(dir==='RIGHT') head.x++;
+        // 蓝豆移动
+        for(let i=0;i<blueBeans.length;i++){
+            if(blueBeans[i].axis==='y'){
+                blueBeans[i].y += blueBeans[i].dir;
+                if(blueBeans[i].y<=0||blueBeans[i].y>=h-1){blueBeans[i].dir*=-1;blueBeans[i].y+=blueBeans[i].dir*2;}
+            }else{
+                blueBeans[i].x += blueBeans[i].dir;
+                if(blueBeans[i].x<=0||blueBeans[i].x>=w-1){blueBeans[i].dir*=-1;blueBeans[i].x+=blueBeans[i].dir*2;}
+            }
+        }
+        // 蛇身体任意部分碰到蓝豆都会死亡
+        let hitBlue = snake.some(s=>blueBeans.some(b=>b.x===s.x&&b.y===s.y));
+        if(head.x<0||head.x>=w||head.y<0||head.y>=h||onSnake(head)||hitBlue) {
+            clearInterval(timer);
+            saveRecord(nickname1, score);
+            alert('游戏结束！分数：'+score);
+            showRecords();
+            document.getElementById('score').style.display = 'none';
+            canvas.style.display = 'none';
+            return;
+        }
+        snake.unshift(head);
+        let ateRed = false;
+        for(let i=0;i<redBeans.length;i++) {
+            if(head.x===redBeans[i].x&&head.y===redBeans[i].y) {
+                score++;
+                redBeans.splice(i,1);
+                // 刷新一个新红豆
+                while(true) {
+                    let pos = {x:rand(1,w-2), y:rand(1,h-2)};
+                    if(!onSnake(pos)&&!onBean(pos,redBeans)&&!onBean(pos,blueBeans)) {redBeans.push(pos);break;}
+                }
+                ateRed = true;
+                break;
+            }
+        }
+        if(!ateRed) snake.pop();
+        drawSingle();
+    }
+
+    function startDouble() {
+        snake1 = [
+            {x: Math.floor(w/4), y: Math.floor(h/2)},
+            {x: Math.floor(w/4)-1, y: Math.floor(h/2)},
+            {x: Math.floor(w/4)-2, y: Math.floor(h/2)}
+        ];
+        snake2 = [
+            {x: Math.floor(w*3/4), y: Math.floor(h/2)},
+            {x: Math.floor(w*3/4)+1, y: Math.floor(h/2)},
+            {x: Math.floor(w*3/4)+2, y: Math.floor(h/2)}
+        ];
+        dir1 = 'RIGHT';
+        dir2 = 'LEFT';
+        score1 = 0;
+        score2 = 0;
+        beans = [];
+        while(beans.length<5) {
+            let pos = {x:rand(1,w-2), y:rand(1,h-2)};
+            if(!onSnake1(pos)&&!onSnake2(pos)&&!onBean(pos,beans)) beans.push(pos);
+        }
+        drawDouble();
+        timer = setInterval(updateDouble, 100);
+    }
+    function onSnake1(pos) {return snake1.some(s=>s.x===pos.x&&s.y===pos.y);}
+    function onSnake2(pos) {return snake2.some(s=>s.x===pos.x&&s.y===pos.y);}
+    function drawDouble() {
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.fillStyle = '#f44336';
+        for(let b of beans) ctx.fillRect(b.x*box, b.y*box, box-2, box-2);
+        ctx.fillStyle = '#4caf50';
+        for(let s of snake1) ctx.fillRect(s.x*box, s.y*box, box-2, box-2);
+        ctx.fillStyle = '#2196f3';
+        for(let s of snake2) ctx.fillRect(s.x*box, s.y*box, box-2, box-2);
+        document.getElementById('score').innerText = `${nickname1}分数:${score1}  ${nickname2}分数:${score2}  (ESC退出 红豆加分)`;
+    }
+    function updateDouble() {
+        // 玩家1
+        let head1 = {x: snake1[0].x, y: snake1[0].y};
+        if(dir1==='UP') head1.y--;
+        if(dir1==='DOWN') head1.y++;
+        if(dir1==='LEFT') head1.x--;
+        if(dir1==='RIGHT') head1.x++;
+        // 玩家2
+        let head2 = {x: snake2[0].x, y: snake2[0].y};
+        if(dir2==='UP') head2.y--;
+        if(dir2==='DOWN') head2.y++;
+        if(dir2==='LEFT') head2.x--;
+        if(dir2==='RIGHT') head2.x++;
+        // 死亡判定
+        let lose1 = head1.x<0||head1.x>=w||head1.y<0||head1.y>=h||onSnake1(head1)||onSnake2(head1);
+        let lose2 = head2.x<0||head2.x>=w||head2.y<0||head2.y>=h||onSnake2(head2)||onSnake1(head2);
+        if(head1.x===head2.x&&head1.y===head2.y) {endDouble(null);return;}
+        if(lose1&&lose2) {endDouble(null);return;}
+        if(lose1) {endDouble(2);return;}
+        if(lose2) {endDouble(1);return;}
+        // 吃豆
+        let ate1 = beans.findIndex(b=>b.x===head1.x&&b.y===head1.y);
+        let ate2 = beans.findIndex(b=>b.x===head2.x&&b.y===head2.y);
+        snake1.unshift(head1);
+        snake2.unshift(head2);
+        if(ate1!==-1) {
+            score1++;
+            beans.splice(ate1,1);
+            while(true) {
+                let pos = {x:rand(1,w-2), y:rand(1,h-2)};
+                if(!onSnake1(pos)&&!onSnake2(pos)&&!onBean(pos,beans)) {beans.push(pos);break;}
+            }
+        } else {
+            snake1.pop();
+        }
+        if(ate2!==-1) {
+            score2++;
+            beans.splice(ate2,1);
+            while(true) {
+                let pos = {x:rand(1,w-2), y:rand(1,h-2)};
+                if(!onSnake1(pos)&&!onSnake2(pos)&&!onBean(pos,beans)) {beans.push(pos);break;}
+            }
+        } else {
+            snake2.pop();
+        }
+        drawDouble();
+    }
+    function endDouble(winner) {
+        clearInterval(timer);
+        if(winner===1) {saveRecord(nickname1,score1);alert(nickname1+' 获胜! 分数:'+score1);}
+        else if(winner===2) {saveRecord(nickname2,score2);alert(nickname2+' 获胜! 分数:'+score2);}
+        else alert('平局!');
+        showRecords();
+        document.getElementById('score').style.display = 'none';
+        canvas.style.display = 'none';
+    }
+    function rand(a,b){return Math.floor(Math.random()*(b-a+1))+a;}
+    document.addEventListener('keydown', e => {
+        if(canvas.style.display==='none') return;
+        if(mode==='single') {
+            if(e.key==='ArrowUp'&&dir!=='DOWN') dir='UP';
+            if(e.key==='ArrowDown'&&dir!=='UP') dir='DOWN';
+            if(e.key==='ArrowLeft'&&dir!=='RIGHT') dir='LEFT';
+            if(e.key==='ArrowRight'&&dir!=='LEFT') dir='RIGHT';
+        } else if(mode==='double') {
+            // 玩家1 WASD
+            if((e.key==='w'||e.key==='W')&&dir1!=='DOWN') dir1='UP';
+            if((e.key==='s'||e.key==='S')&&dir1!=='UP') dir1='DOWN';
+            if((e.key==='a'||e.key==='A')&&dir1!=='RIGHT') dir1='LEFT';
+            if((e.key==='d'||e.key==='D')&&dir1!=='LEFT') dir1='RIGHT';
+            // 玩家2 方向键
+            if(e.key==='ArrowUp'&&dir2!=='DOWN') dir2='UP';
+            if(e.key==='ArrowDown'&&dir2!=='UP') dir2='DOWN';
+            if(e.key==='ArrowLeft'&&dir2!=='RIGHT') dir2='LEFT';
+            if(e.key==='ArrowRight'&&dir2!=='LEFT') dir2='RIGHT';
+        }
+        if(e.key==='Escape') {
+            clearInterval(timer);
+            document.getElementById('score').style.display = 'none';
+            canvas.style.display = 'none';
+        }
+    });
+    </script>
+</body>
+</html>
