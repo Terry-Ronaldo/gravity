@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>双人单挑FPS游戏</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #222;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: Arial, sans-serif;
+        }
+        
+        #gameContainer {
+            text-align: center;
+        }
+        
+        #gameCanvas {
+            border: 2px solid #fff;
+            background-color: #000;
+            cursor: crosshair;
+        }
+        
+        #gameInfo {
+            color: #fff;
+            margin: 10px 0;
+            font-size: 18px;
+        }
+        
+        #controls {
+            color: #fff;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+        
+        .player-info {
+            display: inline-block;
+            margin: 0 20px;
+            padding: 10px;
+            border: 1px solid #444;
+            border-radius: 5px;
+        }
+        
+        .player1 { color: #ff6b6b; }
+        .player2 { color: #4ecdc4; }
+        
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            font-size: 24px;
+            text-align: center;
+            display: none;
+        }
+        
+        #restartBtn {
+            margin-top: 20px;
+            padding: 10px 20px;
+            font-size: 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        
+        #restartBtn:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="gameInfo">
+            <div class="player-info player1">
+                玩家1 (红色): WASD移动, E射击<br>
+                <small>移动速度: 快 | 射击速度: 快 | 子弹速度: 快 | <strong>⚡一击必杀⚡</strong></small>
+            </div>
+            <div class="player-info player2">
+                玩家2 (蓝色): 方向键移动, 鼠标射击<br>
+                <small>蓝色方：生存挑战 - 目标生存30秒，移动速度 8</small>
+            </div>
+        </div>
+        
+        <canvas id="gameCanvas" width="1000" height="600"></canvas>
+        
+        <div id="gameOver">
+            <div id="winnerText"></div>
+            <button id="restartBtn" onclick="restartGame()">重新开始</button>
+        </div>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
